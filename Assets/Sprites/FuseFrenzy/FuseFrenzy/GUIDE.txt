@@ -1,0 +1,277 @@
+FUSE FRENZY - PROJECT GUIDE
+===========================
+
+THE GAME
+2-4 players in a small arena. One player carries a lit bomb with a fuse timer.
+Touch another player to pass the bomb to them. When the fuse runs out the
+carrier explodes and is eliminated, the arena shrinks, a new bomb starts.
+Last player alive wins. Pickups (dash, shield) add short bursts of tactics.
+Rounds last 1-2 minutes, so it is easy to demo and fun with friends.
+
+Networking: Unity Netcode for Gameobjects + Unity Transport. The HOST is also
+a player and is the authority (the server) for all important decisions.
+
+KEY RULE FOR EVERY SCRIPT
+Decide for each piece of logic: does the SERVER decide it, or does the OWNING
+CLIENT decide it? Anything that affects who wins (bomb, eliminations, pickups,
+arena size) is decided by the server only. Movement input is read by the
+owner only. Visuals (particles, sounds, animations) run on every client.
+
+----------------------------------------------------------------------
+PART 1 - WHAT EACH .cs FILE SHOULD DO
+----------------------------------------------------------------------
+
+[Core/GameManager.cs]  (NetworkBehaviour, one per scene, lives on a NetworkObject)
+Does: runs the match as a state machine: Lobby -> Countdown -> Playing ->
+  RoundOver -> (back to Countdown or MatchOver).
+Contains:
+  - A synced match state (NetworkVariable) so every client knows the phase.
+  - A synced countdown / round number.
+  - Server-only logic that starts a round, picks the first bomb carrier at
+    random, checks after every elimination whether one player remains, and
+    ends the round.
+  - Events other scripts can subscribe to (RoundStarted, PlayerEliminated,
+    MatchEnded) - this is where you show the Observer pattern.
+  - A way for the server to tell all clients the winner (ClientRpc or a synced
+    variable).
+
+[Core/SpawnPointManager.cs]
+Does: gives each player a starting position.
+Contains: a list of spawn Transforms placed around the arena, and a method
+  the server calls to give a player the next free spawn point (by player index).
+
+[Core/AudioManager.cs]
+Does: plays sounds (pass, explosion, pickup, countdown beep, win).
+Contains: a simple singleton, audio clips, a method to play a one-shot sound
+  at a position or globally. Runs locally on each client (not networked); other
+  scripts call it from their client-side events.
+
+[Network/ConnectionManager.cs]
+Does: starts and stops the network session.
+Contains: methods to start as Host, start as Client (with an IP address and
+  port), and shut down; callbacks for client connected/disconnected; optional
+  connection approval to reject joins when the match is full (max 4) or already
+  started. Starts simple with IP + port; Unity Relay can be added later.
+
+[Network/ClientNetworkTransform.cs]
+Does: lets the owning player move their own character smoothly without waiting
+  for the server (client-authoritative position).
+Contains: a class that inherits from Unity's NetworkTransform and overrides the
+  method that says whether the server or the owner has authority, returning
+  "owner". This is the standard small helper from the Netcode docs. Search
+  "ClientNetworkTransform Netcode for GameObjects" for the pattern.
+  (Trade-off to mention in your README: easy and responsive, but not
+  cheat-proof. A server-authoritative version needs input RPCs and prediction.)
+
+[Player/PlayerController.cs]  (NetworkBehaviour on the player prefab)
+Does: moves the player.
+Contains:
+  - A check at the top of the update loop: only the owner reads input.
+  - Reading movement input (new Input System or the old Input class) and
+    moving the Rigidbody2D with a speed value.
+  - Speed modifiers (dash multiplier) and a "can move" flag that is false
+    during the countdown or after elimination.
+  - Flipping or rotating the sprite toward the movement direction.
+
+[Player/PlayerAnimator.cs]
+Does: drives the Animator from movement.
+Contains: a reference to the Animator, and every frame it sets the "IsMoving"
+  parameter based on the Rigidbody2D velocity. It runs on every client using the
+  replicated movement, so you do NOT need extra network code for animations.
+
+[Player/PlayerState.cs]  (NetworkBehaviour)
+Does: stores per-player synced data.
+Contains: NetworkVariables for IsAlive, player color/index, score (wins), and
+  HasShield. Server-only methods to eliminate a player and set shield. An event
+  fired on all clients when IsAlive changes (to play a death effect and hide
+  the sprite).
+
+[Player/PlayerAbilities.cs]
+Does: dash and shield use.
+Contains: owner reads the button press and sends a ServerRpc; the server
+  validates it (is the player alive? is the cooldown over? do they own the
+  pickup?), then applies it and tells clients through a ClientRpc or synced
+  variable. Cooldown timers live on the server.
+
+[Bomb/BombCarrier.cs]  (NetworkBehaviour)
+Does: tracks who holds the bomb and keeps the bomb visually attached to them.
+Contains:
+  - A NetworkVariable holding the client ID (or NetworkObject reference) of the
+    current carrier.
+  - A server-only method to assign the bomb to a player.
+  - Client-side logic that moves the bomb sprite to follow the carrier's
+    position each frame, and a change callback when the carrier changes.
+
+[Bomb/BombFuse.cs]  (NetworkBehaviour)
+Does: the countdown to the explosion.
+Contains: a synced remaining-time value (NetworkVariable) that only the server
+  counts down; client-side visuals that use that value (sparkle speeds up and the
+  bomb flashes as time runs low); when it reaches zero the server eliminates the
+  carrier, triggers the explosion effect for all clients, and asks the
+  GameManager to continue. Decide whether passing the bomb resets, extends or
+  keeps the timer (design choice - document it).
+
+[Bomb/BombPassTrigger.cs]
+Does: detects when the carrier touches another player.
+Contains: a Collider2D trigger on the player prefab, with a server-only check
+  (collision events on non-servers are ignored). Rules to implement: only the
+  current carrier can pass, target must be alive, and a short pass cooldown
+  (about 0.5-1s) so the bomb does not bounce back and forth instantly. Calls the
+  server method on BombCarrier to move the bomb.
+
+[Bomb/ExplosionEffect.cs]
+Does: plays the explosion visual and sound on every client.
+Contains: a method called through a ClientRpc with the explosion position; it
+  spawns or enables the explosion animation, plays the sound, and removes itself
+  when the animation ends. Optionally add a short camera shake.
+
+[Arena/ArenaShrinker.cs]  (NetworkBehaviour)
+Does: makes the playable area smaller after every elimination (or on a timer).
+Contains: a synced arena radius or size (NetworkVariable); server-side logic that
+  reduces it in steps; client-side visuals that smoothly scale the arena
+  floor/border toward the target value; a server check that eliminates players
+  who stand in the danger zone outside the border.
+
+[Obstacles - no script needed]
+Sprites/Arena/wall_segment.png is the wall. Place several in the arena (rotate
+  90 degrees for vertical walls, scale to change length) so players must go around
+  them. Give each wall a BoxCollider2D matching its size. Players collide with it
+  automatically through their Rigidbody2D + Collider2D. Walls are static scene
+  objects, so they do NOT need a NetworkObject. Keep walls away from spawn points
+  and keep gaps wide enough for a player to pass. Optional later: make PickupSpawner
+  avoid spawning inside walls.
+
+[Pickups/Pickup.cs]  (NetworkBehaviour)
+Does: one collectible.
+Contains: a type (Dash or Shield; an enum is a good fit), a trigger that is
+  handled only on the server, a check that the collector is alive, applying the
+  effect through PlayerAbilities/PlayerState, and despawning itself over the
+  network.
+
+[Pickups/PickupSpawner.cs]  (NetworkBehaviour)
+Does: spawns pickups at random positions during a round.
+Contains: server-only timer, a limit on pickups on the map at once, a random
+  point inside the current arena radius (so pickups do not appear in the danger
+  zone), instantiating the prefab and calling Spawn() on its NetworkObject.
+
+[UI/ConnectionMenu.cs]
+Does: the start screen.
+Contains: a Host button, a Join button, an IP address input field, and a status
+  text; the buttons call ConnectionManager. Hides itself once connected.
+
+[UI/HudController.cs]
+Does: in-game UI on every client.
+Contains: the round/countdown text, a fuse bar or number for the current bomb
+  timer (reads the synced fuse value), and who holds the bomb. Subscribes to the
+  GameManager events instead of checking every frame where possible.
+
+[UI/ResultsScreen.cs]
+Does: end-of-round and end-of-match screen.
+Contains: winner name/color, simple scoreboard (wins per player), and a
+  "play again" button that only the host can press (it asks the server to
+  restart the round).
+
+----------------------------------------------------------------------
+PART 2 - ADDING THE ANIMATIONS (step by step)
+----------------------------------------------------------------------
+
+First, what I meant: Unity stores an animation as a small file called an
+"animation clip" (.anim). That file points to your sprite images using
+internal ID numbers (GUIDs) that Unity creates when you import the images. I
+cannot make valid clips outside Unity because I do not know those IDs. The good
+news: Unity can build the clip for you from the pictures.
+
+A) Import the pictures
+ 1. Copy the Assets folder from this zip into your Unity project.
+ 2. In the Project window, click one sprite. In the Inspector set:
+    Texture Type = Sprite (2D and UI), Sprite Mode = Single,
+    Filter Mode = Bilinear (the art is smooth, NOT pixel art),
+    Compression = None or Normal Quality. Click Apply.
+    Tip: select all the PNGs at once (Ctrl+A in the folder) and change the
+    settings for all of them together.
+
+B) Create the walk animation for ONE player color (example: red)
+ 1. Create an empty player object: right-click in the Hierarchy -> 2D Object ->
+    Sprites -> Square (you will replace this with a proper prefab later).
+    Name it "Player_Red".
+ 2. In the Project window, open Sprites/Players and select red_walk_0 ...
+    red_walk_3 (click the first, hold Shift, click the last).
+ 3. DRAG those four selected sprites into the Hierarchy window (onto empty
+    space, or onto Player_Red).
+ 4. Unity opens a "Create New Animation" save window. Save it as
+    Animations/Red_Walk.anim.
+ 5. Unity automatically creates two things: the clip you named, and an Animator
+    Controller asset (Player_Red.controller) added to the object through an
+    Animator component. This is the "automatic" part I was talking about.
+ 6. Open Window -> Animation -> Animation (Ctrl+6). Select Player_Red. You will
+    see the four frames on a timeline. Set Samples to 10 (about 10 frames per
+    second looks right for a walk cycle). In the Project window, click the
+    Red_Walk clip and make sure "Loop Time" is ticked in the Inspector.
+
+C) Create the idle animation
+ 1. In the Animation window, click the clip name dropdown at the top left ->
+    "Create New Clip..." and save as Animations/Red_Idle.anim.
+ 2. Drag red_idle.png into the timeline (a single frame is fine; the clip
+    just shows the idle pose).
+ 3. Set Loop Time on this clip as well.
+
+D) Connect them with a parameter (the Animator window)
+ 1. Open Window -> Animation -> Animator. You see boxes (states): Red_Walk
+    and Red_Idle. The orange box is the default state - right-click Red_Idle
+    -> Set as Layer Default State.
+ 2. On the left, open the Parameters tab, click +, choose Bool, name it
+    IsMoving (the name must match what PlayerAnimator.cs sets).
+ 3. Right-click Red_Idle -> Make Transition -> click Red_Walk.
+    Click the arrow, in the Inspector: untick "Has Exit Time", set Transition
+    Duration to 0, add a Condition: IsMoving = true.
+ 4. Make a second transition from Red_Walk to Red_Idle with the condition
+    IsMoving = false (again no exit time, duration 0).
+
+E) Reuse it for other colors
+ - Repeat B-D for blue, green and yellow, OR (faster) duplicate the Red
+   controller and clip files, then drag the other color's frames into the
+   copied clips. The prefab for each player color then uses its own controller.
+   Alternative: make one prefab with a colored sprite for each player and swap
+   the sprite/controller from PlayerState.
+
+F) Bomb, explosion and pickups
+ - Bomb: select bomb_fuse_0..3, drag into the Hierarchy, save as
+   Bomb_Fuse.anim (loop on, samples about 12). No transitions needed.
+ - Explosion: select explosion_0..5, drag into the Hierarchy, save as
+   Explosion.anim, UNTICK Loop Time (it should play once). Use ExplosionEffect.cs
+   to destroy the object when the animation finishes.
+ - Pickups and the shield bubble are single images (no animation). If you
+   want, scale them up and down with a script or a simple 2-keyframe clip for
+   a pulsing effect.
+
+----------------------------------------------------------------------
+PART 3 - UNITY / NETCODE SETUP CHECKLIST
+----------------------------------------------------------------------
+ 1. New project: 2D (Built-in or URP 2D) template.
+ 2. Window -> Package Manager -> Unity Registry -> install "Netcode for
+    GameObjects" (this also brings in Unity Transport).
+ 3. Create an empty GameObject "NetworkManager", add the NetworkManager
+    component, and set its transport to Unity Transport.
+ 4. Make the Player prefab: sprite, Rigidbody2D (Gravity Scale 0), Collider2D,
+    NetworkObject, ClientNetworkTransform, PlayerController, PlayerAnimator,
+    PlayerState, PlayerAbilities, BombPassTrigger, Animator. Drag it into the
+    NetworkManager "Player Prefab" slot.
+ 5. Make prefabs for Bomb, Pickup and Explosion; each with a NetworkObject where
+    they are spawned over the network. Add them to the NetworkPrefabs list.
+ 6. Put GameManager, BombCarrier, BombFuse, ArenaShrinker and PickupSpawner on
+    scene objects that also have a NetworkObject.
+ 7. Test locally: use Multiplayer Play Mode (Window -> Multiplayer -> Multiplayer
+    Play Mode) to run two or more players in the editor.
+
+SUGGESTED BUILD ORDER (so you always have something working)
+ 1. One player moving + animated (PlayerController, PlayerAnimator).
+ 2. Host and client can join and see each other (ConnectionManager, NetworkManager).
+ 3. Bomb on one player, passing by touch (BombCarrier, BombPassTrigger).
+ 4. Fuse + explosion + elimination (BombFuse, PlayerState, ExplosionEffect).
+ 5. Round flow and winner (GameManager, HudController, ResultsScreen).
+ 6. Arena shrink, then pickups and abilities.
+ 7. Polish: sound, camera shake, README with GIF.
+
+README TIP FOR YOUR PORTFOLIO
+ Say which parts are server-authoritative and why, name the patterns you used
+ (state machine, observer/events, singleton), and credit the art as AI-generated.
