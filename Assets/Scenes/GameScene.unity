@@ -996,9 +996,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FuseFrenzy.ArenaShrinker
   ShowTopMostFoldoutHeaderGroup: 1
-  startHalfSize: 7
+  startHalfSize: 8.5
   minHalfSize: 3.4
-  shrinkStep: 2.7
+  shrinkStep: 1.5
   visualSpeed: 2
   dangerGraceSeconds: 1.5
   borderTolerance: 0.3
@@ -1055,12 +1055,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fd8e5270aef17a54da66d38d36a2061a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FuseFrenzy.AudioManager
-  passClip: {fileID: 0}
-  explosionClip: {fileID: 0}
-  pickupClip: {fileID: 0}
-  shieldBreakClip: {fileID: 0}
-  beepClip: {fileID: 0}
-  winClip: {fileID: 0}
+  passClip: {fileID: 8300000, guid: 30339c105b15d154c9458b220738cb90, type: 3}
+  explosionClip: {fileID: 8300000, guid: 176243f3e12811945ae2b09de41fefbb, type: 3}
+  pickupClip: {fileID: 8300000, guid: 4f1c1059a9c67c646baad0eb4bb33960, type: 3}
+  shieldBreakClip: {fileID: 8300000, guid: 37c829116e4dfa0499c5f89ff3fe4e1b, type: 3}
+  beepClip: {fileID: 8300000, guid: d030cfa73f08a4746826d7f495ad216f, type: 3}
+  winClip: {fileID: 8300000, guid: 79622612fbadde94fb2887044b2b5ed5, type: 3}
   volume: 0.8
 --- !u!4 &526554939
 Transform:
@@ -2601,7 +2601,7 @@ Transform:
   m_GameObject: {fileID: 1004181074}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 4.2556, y: 5.3919, z: 0}
+  m_LocalPosition: {x: 5.77, y: 7.37, z: 0}
   m_LocalScale: {x: 0.64625, y: 0.3018, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -5334,7 +5334,7 @@ SpriteRenderer:
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 2
-  m_Size: {x: 17.56951, y: 15.352089}
+  m_Size: {x: 17, y: 17}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1

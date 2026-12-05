@@ -409,7 +409,7 @@ namespace FuseFrenzy.EditorTools
             // ---- arena
             var arena = new GameObject("Arena").transform;
             var danger = MakeTiled("DangerZone", arena, Spr("danger_tile"), new Vector2(48f, 28f), -20);
-            var floor = MakeTiled("Floor", arena, Spr("floor_tile"), new Vector2(14f, 14f), -10);
+            var floor = MakeTiled("Floor", arena, Spr("floor_tile"), new Vector2(17f, 17f), -10);
 
             var walls = new GameObject("Walls").transform;
             var wallSprite = Spr("wall_segment");

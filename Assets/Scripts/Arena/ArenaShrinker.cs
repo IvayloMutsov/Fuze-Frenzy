@@ -13,9 +13,9 @@ namespace FuseFrenzy
     {
         public readonly NetworkVariable<float> HalfSize = new NetworkVariable<float>(7f);
 
-        [SerializeField] float startHalfSize = 7f;
+        [SerializeField] float startHalfSize = 8.5f;
         [SerializeField] float minHalfSize = 3.4f;
-        [SerializeField] float shrinkStep = 2.7f;
+        [SerializeField] float shrinkStep = 1.5f;
         [SerializeField] float visualSpeed = 2f;        // world units per second
         [SerializeField] float dangerGraceSeconds = 1.5f;
         [SerializeField] float borderTolerance = 0.3f;
