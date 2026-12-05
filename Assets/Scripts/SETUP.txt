@@ -1,0 +1,26 @@
+FUSE FRENZY - SCENE BUILDER
+===========================
+1. Copy the "Assets" folder from this zip into your Unity project (merge when asked).
+2. Window > TextMeshPro > Import TMP Essential Resources  (once; needed for all text).
+3. Wait for Unity to finish importing, then run:  FuseFrenzy > Build Scenes And Prefabs
+4. Open Assets/Scenes/TitleScreenScene and press Play.
+
+What it creates / changes
+- Assets/Animations: walk + idle clips and an Animator Controller for each of the 4 colours,
+  bomb fuse and explosion clips + controllers.
+- Assets/Prefabs: Player, Pickup, Explosion (Player and Pickup are added to DefaultNetworkPrefabs).
+- Assets/Scenes/GameScene: camera, light, arena (floor, danger zone, 3 walls), 4 spawn points,
+  Bomb, GameSystems (GameManager, ArenaShrinker, PickupSpawner), AudioManager, HUD + lobby +
+  results screen, all references wired.
+- TitleScreenScene: adds NetworkManager + UnityTransport + ConnectionManager, a lobby code
+  input field and a status text under your buttons, and a ConnectionMenu wired to your
+  Host / Join / Quit buttons. Your existing objects are not touched.
+- Build Settings: TitleScreenScene, GameScene.
+- Import settings change for: floor_tile, danger_tile (tiled), panel, input_field (9-slice),
+  and the new START / LEAVE button sprites.
+
+Testing two players: Window > Multiplayer > Multiplayer Play Mode (or build and run a second copy).
+Host presses HOST, the other types the lobby code shown in the lobby and presses JOIN.
+Set "Min Players To Start" to 1 on GameSystems > GameManager to test alone.
+
+Sounds: select AudioManager in GameScene and drag audio clips into its slots (all optional).
